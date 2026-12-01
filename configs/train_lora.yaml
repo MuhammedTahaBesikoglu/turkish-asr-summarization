@@ -37,7 +37,7 @@ training:
   lr_scheduler_type: linear
   warmup_steps: 500
   max_steps: 4000 # ~1.5 epochs of 41,465 clips
-  fp16: true # ignored on CPU
+  fp16: true # needs a CUDA GPU; the script stops without one
   activation_checkpointing: true # a.k.a. gradient checkpointing
   activation_checkpointing_kwargs:
     use_reentrant: false

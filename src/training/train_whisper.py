@@ -54,6 +54,21 @@ def validate_config(config: dict[str, Any]) -> None:
         raise ValueError("data.train_split and data.eval_split must differ")
 
 
+def check_device(config: dict[str, Any], cuda_available: bool) -> None:
+    """Fail early when fp16 is requested but there is no GPU.
+
+    Silently training in fp32 on CPU would be far too slow, and resuming an fp16 checkpoint
+    without a GPU crashes inside the Trainer (no gradient scaler to load ``scaler.pt`` into).
+    """
+    if config["training"].get("fp16") and not cuda_available:
+        raise SystemExit(
+            "training.fp16 is true but no CUDA GPU is available. On Colab: Runtime -> Change "
+            "runtime type -> T4 GPU (if no GPU is offered, the free GPU quota is used up; try "
+            "again later). To train on CPU on purpose, pass --set training.fp16=false (a run "
+            "started with fp16 cannot be resumed that way)."
+        )
+
+
 def count_parameters(model: Any) -> dict[str, int]:
     """Trainable and total parameter counts (shared tensors counted once)."""
     params = list(model.parameters())
@@ -144,6 +159,8 @@ def main() -> None:
     validate_config(config)
 
     import torch
+
+    check_device(config, torch.cuda.is_available())
     from transformers import Seq2SeqTrainer, Seq2SeqTrainingArguments, WhisperProcessor
 
     from src.training.callbacks import MlflowBackup, ResourceTracker
@@ -199,7 +216,7 @@ def main() -> None:
         remove_unused_columns=False,  # the datasets yield exactly the model inputs
         label_names=["labels"],
         dataloader_num_workers=data_cfg["num_workers"],
-        fp16=train_cfg.pop("fp16") and torch.cuda.is_available(),
+        fp16=train_cfg.pop("fp16"),
         **train_cfg,
     )
     trainer = Seq2SeqTrainer(

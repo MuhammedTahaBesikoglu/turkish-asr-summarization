@@ -10,7 +10,7 @@ import pytest
 from src.data.common_voice import Clip
 from src.training.data import IGNORE_INDEX, pad_labels, sample_clips
 from src.training.tracking import backup_db, restore_db, tracking_uri
-from src.training.train_whisper import validate_config
+from src.training.train_whisper import check_device, validate_config
 
 SOT = 50258  # <|startoftranscript|>
 
@@ -99,3 +99,10 @@ def test_backup_and_restore_db(tmp_path: Path) -> None:
     # An existing local database is never overwritten by the backup.
     assert not restore_db(db, backup_dir)
     assert not restore_db(tmp_path / "other.db", None)
+
+
+def test_check_device_stops_fp16_without_gpu() -> None:
+    with pytest.raises(SystemExit, match="no CUDA GPU"):
+        check_device({"training": {"fp16": True}}, cuda_available=False)
+    check_device({"training": {"fp16": True}}, cuda_available=True)
+    check_device({"training": {"fp16": False}}, cuda_available=False)

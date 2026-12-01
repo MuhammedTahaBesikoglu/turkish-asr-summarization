@@ -52,7 +52,7 @@ Both files have the same structure; `training` is passed to
 | `training.learning_rate` | 1e-5 | 1e-3 | HF recipe / PEFT Whisper example |
 | `training.per_device_train_batch_size` | 16 | 16 | `gradient_accumulation_steps` 1 |
 | `training.max_steps` | 4000 | 4000 | ≈1.5 epochs; `warmup_steps` 500, linear decay |
-| `training.fp16` | `true` | `true` | Mixed precision; ignored on CPU |
+| `training.fp16` | `true` | `true` | Mixed precision; the script stops if no CUDA GPU is available |
 | `training.activation_checkpointing` | `true` | `true` | Gradient checkpointing (`use_reentrant: false`) |
 | `training.eval_steps` = `save_steps` | 500 | 500 | Dev evaluation and checkpoint |
 | `training.save_total_limit` | 1 | 1 | Latest and best checkpoint are kept |
@@ -162,6 +162,10 @@ once.
 - Sessions can end after a few hours, or earlier when the tab is idle; GPU access may be
   unavailable for a while after heavy use. Checkpoints every 500 steps on Drive and
   `--resume` make a run span several sessions.
+- When the free GPU quota is used up, Colab starts CPU-only runtimes. The notebook stops at
+  its first cell, and `train_whisper.py` refuses `fp16` without a GPU instead of training on
+  CPU (resuming an fp16 checkpoint there would also crash: `scaler.pt` has no gradient scaler
+  to load into). Checkpoints on Drive are unaffected; resume once a GPU is available.
 - Google Drive space (estimates from the 241.7M parameters of `whisper-small`): a full-FT
   checkpoint holds fp32 weights (~0.97 GB) and Adam states (~1.9 GB), about 2.9 GB, and up
   to two are kept, plus `final/` (~0.97 GB). LoRA checkpoints are small; its `final/` is
