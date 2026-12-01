@@ -12,7 +12,7 @@ longer than a summarization model's useful input, so they are split into chunks,
 is summarized, and the partial summaries are summarized again (map-reduce).
 
 **Status:** chunking, both backends, the map-reduce driver and the evaluation script work.
-No evaluation has been run yet (ROUGE: **TBD**). The main model is not final: a ~2B LLM is
+The mT5 baseline has been evaluated; the main model's ROUGE is **TBD** (needs a GPU run). The main model is not final: a ~2B LLM is
 too slow on CPU for the demo (see *Limitations*).
 
 ## Running
@@ -126,7 +126,7 @@ python -m src.evaluation.evaluate_summarization --config configs/eval_summarizat
 
 | Model | ROUGE-1 F1 | ROUGE-2 F1 | ROUGE-L F1 | s/article | Hardware |
 |---|---|---|---|---|---|
-| `ozcangundes/mt5-small-turkish-summarization` | TBD | TBD | TBD | TBD | TBD |
+| `ozcangundes/mt5-small-turkish-summarization` | 11.37 | 3.20 | 10.18 | 3.65 | RTX 3050 Ti Laptop (4 GB) |
 | `Qwen/Qwen3.5-2B` | TBD | TBD | TBD | TBD | TBD |
 
 - `src/data/xlsum.py`: the Hub repository only has a loading script, which `datasets` 5.x
@@ -146,6 +146,10 @@ python -m src.evaluation.evaluate_summarization --config configs/eval_summarizat
   rouge1, rouge2, rougeL`; article and reference texts are not written because of the
   license, join on `id`) and `metrics.json` (mean ROUGE, mean lengths, empty predictions,
   multi-chunk articles, run time, GPU, peak memory, versions, git commit, both configs).
+- Source: `results/summarization/mt5-small-xlsum/metrics.json` (commit `8f2f448`). 74 of the
+  200 articles needed more than one chunk; their mean ROUGE-1 F1 is 9.33 vs 12.58 for
+  single-chunk articles (from `predictions.csv`). The baseline's summaries often name the
+  wrong country or person and repeat phrases.
 - XL-Sum is news, not speech: the scores compare the models' Turkish summarization, not the
   quality on transcripts. mT5 was trained on Turkish news (MLSUM), which favours it here.
 

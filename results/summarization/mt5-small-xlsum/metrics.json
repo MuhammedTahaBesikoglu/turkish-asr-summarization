@@ -1,0 +1,85 @@
+{
+  "model": "ozcangundes/mt5-small-turkish-summarization",
+  "model_revision": "817e701bb00173a1b433d7bf5d0d740d12bec569",
+  "dataset": "csebuetnlp/xlsum@30fece4 turkish test",
+  "num_examples": 200,
+  "split_size": 3397,
+  "is_full_split": false,
+  "rouge": {
+    "rouge1": {
+      "precision": 11.26,
+      "recall": 12.69,
+      "f1": 11.37
+    },
+    "rouge2": {
+      "precision": 3.14,
+      "recall": 3.57,
+      "f1": 3.2
+    },
+    "rougeL": {
+      "precision": 10.17,
+      "recall": 11.24,
+      "f1": 10.18
+    }
+  },
+  "mean_words": {
+    "reference": 19.5,
+    "prediction": 23.5
+  },
+  "empty_predictions": 0,
+  "multi_chunk_examples": 74,
+  "runtime": {
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+    "peak_gpu_memory_gib": 1.17,
+    "seconds": 730.0,
+    "seconds_per_example": 3.65
+  },
+  "versions": {
+    "python": "3.12.10",
+    "torch": "2.15.0+cu132",
+    "transformers": "5.23.0",
+    "rouge-score": "0.1.2",
+    "sentencepiece": "0.2.3",
+    "huggingface-hub": "2.4.0"
+  },
+  "git_commit": "8f2f448e772817899406f387c6c74713c4280049",
+  "finished_at": "2026-12-01T15:45:06+00:00",
+  "config": {
+    "summarizer_config": "configs/summarization_mt5.yaml",
+    "summarizer_overrides": {},
+    "data": {
+      "repo": "csebuetnlp/xlsum",
+      "revision": "30fece425f9a3866e04321773ca7a80056d55ca6",
+      "archive": "data/turkish_XLSum_v2.0.tar.bz2",
+      "split": "test",
+      "max_samples": 200,
+      "seed": 42
+    },
+    "output": {
+      "dir": "results/summarization/mt5-small-xlsum"
+    }
+  },
+  "summarizer_config": {
+    "model": {
+      "type": "seq2seq",
+      "name": "ozcangundes/mt5-small-turkish-summarization",
+      "revision": "817e701bb00173a1b433d7bf5d0d740d12bec569",
+      "dtype": "float32",
+      "max_source_tokens": 784
+    },
+    "device": "auto",
+    "chunking": {
+      "max_input_tokens": 760,
+      "overlap_sentences": 1,
+      "max_rounds": 4
+    },
+    "generation": {
+      "num_beams": 2,
+      "max_length": 120,
+      "repetition_penalty": 2.5,
+      "length_penalty": 2.0,
+      "early_stopping": true
+    }
+  }
+}
