@@ -14,7 +14,7 @@ here must come from actual evaluation runs (see `results/`); unmeasured values a
 | [baseline.md](baseline.md) | Zero-shot `whisper-small` evaluation, WER/CER | 4 | done |
 | [training.md](training.md) | Full fine-tune and LoRA, MLflow tracking | 5 | code done, Colab runs pending |
 | evaluation.md | WER/CER, comparison, error analysis | 6 | planned |
-| summarization.md | Summarization model and chunking | 7 | planned |
+| [summarization.md](summarization.md) | Summarization model, chunking, map-reduce | 7 | in progress |
 | pipeline.md | Audio → transcript → summary | 8 | planned |
 | demo.md | Gradio app and Hugging Face Spaces | 9 | planned |
 
