@@ -2,14 +2,18 @@
 
 Modules: `src/summarization/chunking.py`, `src/summarization/models.py`,
 `src/summarization/summarize.py` · Configs: `configs/summarization.yaml`,
-`configs/summarization_mt5.yaml` · Tests: `tests/test_chunking.py`, `tests/test_summarize.py`
+`configs/summarization_mt5.yaml` · Evaluation: `src/evaluation/evaluate_summarization.py`,
+`src/evaluation/rouge.py`, `src/data/xlsum.py`, `configs/eval_summarization*.yaml` ·
+Tests: `tests/test_chunking.py`, `tests/test_summarize.py`, `tests/test_rouge.py`,
+`tests/test_xlsum.py`
 
 Stage 7 summarizes ASR transcripts. Transcripts of meetings, podcasts or lectures are
 longer than a summarization model's useful input, so they are split into chunks, each chunk
 is summarized, and the partial summaries are summarized again (map-reduce).
 
-**Status:** chunking, both backends and the map-reduce driver work; the evaluation is in
-progress, and the main model may change after the CPU speed check (see *Limitations*).
+**Status:** chunking, both backends, the map-reduce driver and the evaluation script work.
+No evaluation has been run yet (ROUGE: **TBD**). The main model is not final: a ~2B LLM is
+too slow on CPU for the demo (see *Limitations*).
 
 ## Running
 
@@ -97,8 +101,8 @@ any code was written:
 - **Main model: `Qwen/Qwen3.5-2B`.** The Turkish mT5 summarizers were trained on news
   articles with at most 784 input tokens; our input is spoken language. An instruction model
   can be told what kind of text it gets and what format the summary should have. Its
-  non-thinking mode is the default for the 2B model. At ~4.5 GB in 16-bit it is small
-  enough to run next to Whisper on a CPU Space.
+  non-thinking mode is the default for the 2B model. At ~4.5 GB in 16-bit it fits next to
+  Whisper in memory; its CPU speed is a problem (see *Limitations*).
 - **Baseline: `ozcangundes/mt5-small-turkish-summarization`**, a Turkish-specific model.
 - Turkish quality is measured, not assumed from the model cards (see *Evaluation*).
 - Not used: `mukayese/mbart-large-*` and `savasy/mt5-mlsum-*` (no license on the card),
@@ -106,6 +110,44 @@ any code was written:
   but 5.1B parameters with embeddings, ~10 GB in 16-bit; too heavy for a CPU demo next to
   Whisper), Llama 3.2 (Turkish is not among its supported languages), Turkish 8–9B models
   (too large for the demo hardware).
+
+## Evaluation
+
+There is no public Turkish dataset of spoken transcripts with reference summaries, so the
+summarizers are compared with ROUGE on **XL-Sum Turkish** (BBC Türkçe news,
+`csebuetnlp/xlsum` pinned at `30fece4`, CC-BY-NC-SA 4.0): a fixed random subset of 200 of
+the 3,397 `test` articles (`seed` 42). Prompts may only be tuned on `val`.
+
+```bash
+python -m src.evaluation.evaluate_summarization --config configs/eval_summarization_mt5.yaml
+python -m src.evaluation.evaluate_summarization --config configs/eval_summarization.yaml
+# quick check: --set data.split=val --set data.max_samples=5 --set output.dir=/tmp/smoke
+```
+
+| Model | ROUGE-1 F1 | ROUGE-2 F1 | ROUGE-L F1 | s/article | Hardware |
+|---|---|---|---|---|---|
+| `ozcangundes/mt5-small-turkish-summarization` | TBD | TBD | TBD | TBD | TBD |
+| `Qwen/Qwen3.5-2B` | TBD | TBD | TBD | TBD | TBD |
+
+- `src/data/xlsum.py`: the Hub repository only has a loading script, which `datasets` 5.x
+  does not run, so `load_xlsum` downloads `data/turkish_XLSum_v2.0.tar.bz2` at the pinned
+  revision with `hf_hub_download` and reads `turkish_<split>.jsonl` from it.
+- Each article goes through the same `summarize_with_config` path as a transcript (chunking
+  and map-reduce included; the articles are 282 words long in the median of `val`). Only
+  `summarizer_overrides` differ: XL-Sum references are one sentence (median 20 words), so
+  the LLM gets news prompts asking for one sentence of at most 30 words and
+  `max_new_tokens` 128. mT5 uses its model-card settings unchanged.
+- **Turkish ROUGE** (`src/evaluation/rouge.py`): `rouge_score`'s default tokenizer keeps
+  only `[a-z0-9]` after `str.lower()`, so `ışık` and `şık` both become `["k"]` and score
+  ROUGE-1 = 1.0 (checked in `tests/test_rouge.py`). `TurkishTokenizer` uses
+  `normalize_text` (Turkish lowercasing, punctuation and apostrophes removed) with numbers
+  kept as digits. No stemming. Reported values are mean precision/recall/F1 in %.
+- Outputs (`output.dir`): `predictions.csv` (`id, url, prediction, chunks, rounds, seconds,
+  rouge1, rouge2, rougeL`; article and reference texts are not written because of the
+  license, join on `id`) and `metrics.json` (mean ROUGE, mean lengths, empty predictions,
+  multi-chunk articles, run time, GPU, peak memory, versions, git commit, both configs).
+- XL-Sum is news, not speech: the scores compare the models' Turkish summarization, not the
+  quality on transcripts. mT5 was trained on Turkish news (MLSUM), which favours it here.
 
 ## Chunking
 
@@ -136,11 +178,12 @@ chunks = chunk_text(transcript, max_tokens=1500, count_tokens=count, overlap_sen
   name (`Dr. Ahmet`) are split. Both only make chunks slightly uneven; no text is lost.
 - Splitting depends on Whisper's punctuation. Without it, chunks are plain word windows and
   may cut a sentence in half.
-- **CPU speed of `Qwen/Qwen3.5-2B`.** Its Gated DeltaNet layers have fast kernels
-  (`flash-linear-attention`, `causal_conv1d`) only on GPU; on CPU transformers falls back to
-  a slow reference implementation. In a local check (laptop CPU, float32) one XL-Sum
-  article of 790 words (2 chunks, 3 model calls) took 493 s. This is a single
-  functional check, not a benchmark, but it is too slow for a CPU demo; an alternative is
-  being measured before the main model is fixed.
+- **CPU speed of ~2B LLMs.** Local functional checks (16-thread laptop CPU, float32,
+  transformers, greedy) on one XL-Sum `val` article of 790 words (2 chunks, 3 model calls,
+  transcript prompts): `Qwen/Qwen3.5-2B` took 493 s, `Qwen/Qwen3-1.7B` (standard attention)
+  556 s. So the cost is generic CPU decoding of a ~2B model, not Qwen3.5's Gated DeltaNet
+  layers (transformers warns that their fast kernels are GPU-only). These are single runs,
+  not benchmarks, but either is far too slow for an interactive CPU demo; the deployment
+  option is still open.
 - Greedy decoding with a 2B model can produce statements that contradict the source; the
   output is an aid, not a faithful record.

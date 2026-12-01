@@ -20,5 +20,7 @@ pyyaml==6.0.3
 matplotlib==3.11.2
 # Tokenizer of the mT5 summarization baseline (ships only a SentencePiece model)
 sentencepiece==0.2.3
+# ROUGE for the summarization evaluation (used with a Turkish tokenizer, see src/evaluation/rouge.py)
+rouge-score==0.1.2
 # Experiment tracking (SQLite backend; the file-based ./mlruns store is in maintenance mode)
 mlflow==3.18.0

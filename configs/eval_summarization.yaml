@@ -1,0 +1,42 @@
+# Main summarizer (instruction LLM) on the same XL-Sum Turkish test subset as the baseline.
+# Run:  python -m src.evaluation.evaluate_summarization --config configs/eval_summarization.yaml
+# XL-Sum references are one sentence (median 20 words), so the transcript prompts are replaced
+# by news prompts asking for one sentence. Chunking and map-reduce are unchanged.
+summarizer_config: configs/summarization.yaml
+summarizer_overrides: # merged into the summarizer config
+  prompts:
+    system: >-
+      Sen Türkçe haber metinlerini özetleyen bir asistansın. Yalnızca metinde geçen
+      bilgileri kullanırsın ve her zaman Türkçe yazarsın.
+    single: |-
+      Aşağıdaki haber metnini Türkçe olarak tek cümleyle (en fazla 30 kelime) özetle.
+      Sadece özeti yaz.
+
+      Metin:
+      {text}
+    chunk: |-
+      Aşağıda bir haber metninin bir bölümü var. Bu bölümdeki ana bilgileri Türkçe olarak
+      2-3 kısa cümleyle yaz. Sadece bunları yaz.
+
+      Metin bölümü:
+      {text}
+    combine: |-
+      Aşağıda bir haber metninin bölümlerinden çıkarılmış özetler sırasıyla verilmiştir.
+      Bunları Türkçe olarak tek cümlelik (en fazla 30 kelime) bir özette birleştir. Sadece
+      özeti yaz.
+
+      Bölüm özetleri:
+      {text}
+  generation:
+    max_new_tokens: 128
+
+data:
+  repo: csebuetnlp/xlsum # CC-BY-NC-SA 4.0, used for evaluation only
+  revision: 30fece425f9a3866e04321773ca7a80056d55ca6
+  archive: data/turkish_XLSum_v2.0.tar.bz2
+  split: test # 3,397 articles; tune prompts on `val`, never on `test`
+  max_samples: 200 # fixed random subset (null = whole split)
+  seed: 42
+
+output:
+  dir: results/summarization/qwen3.5-2b-xlsum

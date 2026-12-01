@@ -25,6 +25,21 @@ def resolve_path(path: str | Path, base: Path = REPO_ROOT) -> Path:
     return path if path.is_absolute() else (base / path).resolve()
 
 
+def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of ``base`` with ``override`` merged in recursively.
+
+    Nested mappings are merged key by key; any other value in ``override`` replaces the one
+    in ``base``. Neither input is modified.
+    """
+    merged = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = deep_merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
 def apply_overrides(config: dict[str, Any], overrides: list[str]) -> dict[str, Any]:
     """Apply ``key.subkey=value`` overrides (values parsed as YAML) to ``config`` in place.
 

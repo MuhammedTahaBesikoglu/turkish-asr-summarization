@@ -1,0 +1,15 @@
+# Baseline summarizer (mT5-small, Turkish news) on a fixed XL-Sum Turkish test subset.
+# Run:  python -m src.evaluation.evaluate_summarization --config configs/eval_summarization_mt5.yaml
+summarizer_config: configs/summarization_mt5.yaml
+summarizer_overrides: {} # a seq2seq model has no prompts; generation follows the model card
+
+data:
+  repo: csebuetnlp/xlsum # CC-BY-NC-SA 4.0, used for evaluation only
+  revision: 30fece425f9a3866e04321773ca7a80056d55ca6
+  archive: data/turkish_XLSum_v2.0.tar.bz2
+  split: test # 3,397 articles; tune prompts on `val`, never on `test`
+  max_samples: 200 # fixed random subset (null = whole split)
+  seed: 42
+
+output:
+  dir: results/summarization/mt5-small-xlsum
