@@ -1,0 +1,25 @@
+# Baseline summarizer: mT5-small fine-tuned on Turkish news (MLSUM).
+# Run:  python -m src.summarization.summarize --config configs/summarization_mt5.yaml --input t.txt
+# Input length and generation settings follow the model card.
+model:
+  type: seq2seq
+  name: ozcangundes/mt5-small-turkish-summarization # MIT
+  revision: 817e701bb00173a1b433d7bf5d0d740d12bec569
+  dtype: float32 # mT5 is unstable in fp16
+  max_source_tokens: 784 # training input length (model card)
+
+device: auto
+
+chunking:
+  max_input_tokens: 760 # < max_source_tokens, leaves room for the end-of-sequence token
+  overlap_sentences: 1
+  max_rounds: 4
+
+# A seq2seq model gets the text as-is; there are no prompts.
+
+generation: # model card settings
+  num_beams: 2
+  max_length: 120
+  repetition_penalty: 2.5
+  length_penalty: 2.0
+  early_stopping: true

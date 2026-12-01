@@ -1,13 +1,88 @@
 # Summarization
 
-Modules: `src/summarization/chunking.py` · Tests: `tests/test_chunking.py`
+Modules: `src/summarization/chunking.py`, `src/summarization/models.py`,
+`src/summarization/summarize.py` · Configs: `configs/summarization.yaml`,
+`configs/summarization_mt5.yaml` · Tests: `tests/test_chunking.py`, `tests/test_summarize.py`
 
 Stage 7 summarizes ASR transcripts. Transcripts of meetings, podcasts or lectures are
 longer than a summarization model's useful input, so they are split into chunks, each chunk
 is summarized, and the partial summaries are summarized again (map-reduce).
 
-**Status:** chunking is done; the summarization models, the map-reduce driver and the
-evaluation are in progress.
+**Status:** chunking, both backends and the map-reduce driver work; the evaluation is in
+progress, and the main model may change after the CPU speed check (see *Limitations*).
+
+## Running
+
+```bash
+# Main model (instruction LLM). On a 4 GB GPU use --set device=cpu.
+python -m src.summarization.summarize --config configs/summarization.yaml \
+    --input transcript.txt --output summary.json
+# Baseline (mT5-small, Turkish news)
+python -m src.summarization.summarize --config configs/summarization_mt5.yaml \
+    --input transcript.txt
+```
+
+- Input: a UTF-8 text file (the transcript). Output: the summary on stdout; with
+  `--output`, a JSON file with `summary`, `chunks`, `rounds` (partial summaries per round),
+  `seconds` and the config.
+- `--set key.subkey=value` overrides any config key (e.g. `--set device=cpu`,
+  `--set chunking.max_input_tokens=1000`).
+
+From Python:
+
+```python
+from src.config import load_config
+from src.summarization.models import load_summarizer
+from src.summarization.summarize import summarize_with_config
+
+config = load_config("configs/summarization.yaml")
+summarizer = load_summarizer(config)  # loads the model once
+result = summarize_with_config(transcript, summarizer, config)
+print(result.summary)
+```
+
+## Map-reduce
+
+1. `chunk_text` splits the transcript (see *Chunking*). If it fits in one chunk, the model is
+   called once with the `single` prompt.
+2. Otherwise every chunk is summarized with the `chunk` prompt (round 0).
+3. The partial summaries are grouped with `pack` (blank line between them) into pieces that
+   fit `max_input_tokens`. One piece left → final call with the `combine` prompt. Several →
+   each piece is summarized with `combine` and step 3 repeats.
+4. It stops with an error if the partial summaries stop getting shorter or after
+   `chunking.max_rounds` rounds, instead of looping.
+
+## Backends
+
+Both implement `count_tokens(text)` and `generate(text, stage)` (`stage` ∈ `single`,
+`chunk`, `combine`), so the driver and the tests do not depend on the model.
+
+- `ChatSummarizer` (`model.type: chat`): loads the model with `AutoModelForCausalLM` (for
+  Qwen3.5 this is the text-only `Qwen3_5ForCausalLM`; the vision encoder is not loaded),
+  applies the chat template with `chat_template_kwargs` (`enable_thinking: false`) and the
+  stage prompt, and decodes only the new tokens. Any `<think>…</think>` block is removed.
+- `Seq2SeqSummarizer` (`model.type: seq2seq`): plain text in, summary out; inputs longer
+  than `model.max_source_tokens` are truncated (chunking keeps them below it).
+- `dtype: auto`: bfloat16 on GPUs that support it, float16 on others (T4), float32 on CPU.
+
+## Configuration
+
+| Key | `summarization.yaml` | `summarization_mt5.yaml` | Notes |
+|---|---|---|---|
+| `model.type` | `chat` | `seq2seq` | |
+| `model.name` / `revision` | `Qwen/Qwen3.5-2B` @ `15852e8` | `ozcangundes/mt5-small-turkish-summarization` @ `817e701` | Revisions pinned |
+| `model.dtype` | `auto` | `float32` | mT5 is unstable in fp16 |
+| `model.max_source_tokens` | – | 784 | Training input length (model card) |
+| `device` | `auto` | `auto` | `cuda` if available |
+| `chunking.max_input_tokens` | 1500 | 760 | Transcript tokens per call, prompt excluded |
+| `chunking.overlap_sentences` | 1 | 1 | |
+| `chunking.max_rounds` | 4 | 4 | |
+| `prompts.system/single/chunk/combine` | Turkish prompts | – | `{text}` is replaced by the input |
+| `generation` | greedy, `max_new_tokens` 384, `repetition_penalty` 1.05 | model card: 2 beams, `max_length` 120, `repetition_penalty` 2.5, `length_penalty` 2.0 | Passed to `generate()` |
+
+The prompts tell the model that the text is an automatic transcript that may contain
+recognition errors, ask for 3–6 bullet points with the main topics and decisions, and
+forbid adding information that is not in the text.
 
 ## Model choice
 
@@ -54,10 +129,18 @@ chunks = chunk_text(transcript, max_tokens=1500, count_tokens=count, overlap_sen
 - `chunk_text(...)` = `split_sentences` → `split_long_sentence` → `pack`. Each chunk fits the
   budget except when a single word exceeds it.
 
-### Limitations
+## Limitations
 
 - A sentence starting with a digit is not split off (`Gitti. 3. madde …` stays one
   sentence), because `3.` may be a Turkish ordinal. Abbreviations followed by an uppercase
   name (`Dr. Ahmet`) are split. Both only make chunks slightly uneven; no text is lost.
 - Splitting depends on Whisper's punctuation. Without it, chunks are plain word windows and
   may cut a sentence in half.
+- **CPU speed of `Qwen/Qwen3.5-2B`.** Its Gated DeltaNet layers have fast kernels
+  (`flash-linear-attention`, `causal_conv1d`) only on GPU; on CPU transformers falls back to
+  a slow reference implementation. In a local check (laptop CPU, float32) one XL-Sum
+  article of 790 words (2 chunks, 3 model calls) took 493 s. This is a single
+  functional check, not a benchmark, but it is too slow for a CPU demo; an alternative is
+  being measured before the main model is fixed.
+- Greedy decoding with a 2B model can produce statements that contradict the source; the
+  output is an aid, not a faithful record.

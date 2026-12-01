@@ -17,6 +17,8 @@ MODULES = [
     "src.evaluation.evaluate_asr",
     "src.summarization",
     "src.summarization.chunking",
+    "src.summarization.models",
+    "src.summarization.summarize",
     "src.pipeline",
 ]
 

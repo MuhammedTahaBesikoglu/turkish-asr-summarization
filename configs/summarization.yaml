@@ -1,0 +1,55 @@
+# Summarization of ASR transcripts with an instruction LLM (main model, used by the demo).
+# Run:  python -m src.summarization.summarize --config configs/summarization.yaml --input t.txt
+# See docs/summarization.md for the model choice.
+model:
+  type: chat # chat | seq2seq
+  name: Qwen/Qwen3.5-2B # Apache-2.0
+  revision: 15852e8c16360a2fea060d615a32b45270f8a8fc # pinned for reproducibility
+  dtype: auto # auto: bf16/fp16 on GPU, fp32 on CPU; or float32, float16, bfloat16
+  chat_template_kwargs:
+    enable_thinking: false # plain answers, no reasoning block (also the 2B default)
+
+device: auto # auto | cpu | cuda
+
+chunking:
+  max_input_tokens: 1500 # tokens of transcript text per model call (prompt not counted)
+  overlap_sentences: 1 # sentences repeated between consecutive chunks
+  max_rounds: 4 # summarize-the-summaries rounds before giving up
+
+# {text} is replaced by the transcript chunk or by the partial summaries.
+prompts:
+  system: >-
+    Sen Türkçe metinleri özetleyen bir asistansın. Yalnızca metinde geçen bilgileri
+    kullanırsın, yorum ya da bilgi eklemezsin ve her zaman Türkçe yazarsın.
+  single: |-
+    Aşağıda bir konuşma kaydının (toplantı, ders, podcast vb.) otomatik konuşma tanıma ile
+    elde edilmiş transkripti var. Transkriptte yazım ve tanıma hataları olabilir.
+
+    Konuşmanın özetini Türkçe olarak, ana konuları ve varsa alınan kararları kapsayan 3-6
+    madde halinde yaz. Sadece özeti yaz.
+
+    Transkript:
+    {text}
+  chunk: |-
+    Aşağıda uzun bir konuşma kaydının bir bölümünün otomatik transkripti var. Transkriptte
+    yazım ve tanıma hataları olabilir.
+
+    Bu bölümde konuşulan ana noktaları Türkçe olarak kısa maddeler halinde yaz. Sadece
+    maddeleri yaz.
+
+    Transkript bölümü:
+    {text}
+  combine: |-
+    Aşağıda uzun bir konuşma kaydının bölümlerinden çıkarılmış özetler sırasıyla verilmiştir.
+
+    Bunları birleştirerek tüm konuşmanın özetini Türkçe olarak, ana konuları ve varsa
+    alınan kararları kapsayan 3-6 madde halinde yaz. Tekrarları birleştir. Sadece özeti yaz.
+
+    Bölüm özetleri:
+    {text}
+
+# Passed to model.generate() as-is.
+generation:
+  max_new_tokens: 384
+  do_sample: false # greedy: deterministic output
+  repetition_penalty: 1.05
